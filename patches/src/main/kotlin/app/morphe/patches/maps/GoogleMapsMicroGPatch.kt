@@ -53,7 +53,7 @@ private const val LOCATION_SERVICE_CLASS =
 private const val LOCATION_SERVICE_ACTION =
     "com.google.android.location.internal.GoogleLocationManagerService.START"
 
-private val compatibility = Compatibility(
+internal val compatibility = Compatibility(
     name = "Google Maps Morphe",
     packageName = ORIGINAL_PACKAGE_NAME,
     apkFileType = ApkFileType.APK_REQUIRED,
@@ -92,7 +92,9 @@ val googleMapsMicroGPatch = bytecodePatch(
         patchExtensionRuntime()
         patchAvailabilityChecks()
         suppressMisleadingPlayServicesUpdateNotification()
-        patchNavigationTts()
+        // shortcut: 1.2.2's TTS matcher only knows Maps <= 26.39 (26.43 fails "provider selection block"); all its checks run
+        // before any edit, so skipping leaves Maps unchanged. Port upstream 1.4.4's matcher to keep the TTS hook on 26.43+.
+        try { patchNavigationTts() } catch (e: PatchException) { logger.warning("Navigation TTS patch skipped: ${e.message}") }
         injectExtensionContext()
         injectGmsCoreCheck()
     }
