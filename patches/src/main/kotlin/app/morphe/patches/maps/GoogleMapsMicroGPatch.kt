@@ -48,8 +48,6 @@ private const val CONNECTION_RESULT_CLASS = "Lcom/google/android/gms/common/Conn
 private val logger = Logger.getLogger("app.morphe.patches.maps.GoogleMapsMicroGPatch")
 private const val EXTENSION_CLASS = "Lapp/morphe/extension/shared/patches/GmsCoreSupportPatch;"
 private const val UTILS_CLASS = "Lapp/morphe/extension/shared/Utils;"
-private const val BYD_AUDIO_CLASS =
-    "Lapp/morphe/extension/maps/patches/BydNavigationAudioPatch;"
 private const val LOCATION_SERVICE_CLASS =
     "Lapp/morphe/extension/maps/patches/LocationServicePatch;"
 private const val LOCATION_SERVICE_ACTION =
@@ -94,7 +92,6 @@ val googleMapsMicroGPatch = bytecodePatch(
         patchExtensionRuntime()
         patchAvailabilityChecks()
         suppressMisleadingPlayServicesUpdateNotification()
-        patchBydNavigationAudio()
         patchNavigationTts()
         injectExtensionContext()
         injectGmsCoreCheck()
@@ -473,65 +470,8 @@ private val playServicesAvailabilityNotificationFingerprint = Fingerprint(
     strings = listOf("com.google.android.gms.availability"),
 )
 
-private val mediaAlertFileFingerprint = Fingerprint(
-    strings = listOf(
-        "MediaAlert file doesn't exist",
-        "Exception creating MediaAlert from file",
-    ),
-    custom = { method, _ -> method.hasAudioStreamCall() },
-)
-
-private val mediaAlertResourceFingerprint = Fingerprint(
-    strings = listOf("Error loading sound file from resource"),
-    custom = { method, _ -> method.hasAudioStreamCall() },
-)
-
-private val mediaAlertAudioAttributesFingerprint = Fingerprint(
-    name = "<init>",
-    returnType = "V",
-    parameters = listOf(
-        "Landroid/media/MediaPlayer;",
-        "L",
-        "Ljava/util/concurrent/Executor;",
-        "L",
-    ),
-    custom = { method, _ ->
-        val references = method.implementation?.instructions
-            ?.mapNotNull { it.methodReferenceOrNull() }
-            ?: emptyList()
-        references.any {
-            it.matches(
-                "Landroid/media/AudioAttributes\u0024Builder;",
-                "setUsage",
-                listOf("I"),
-                "Landroid/media/AudioAttributes\u0024Builder;",
-            )
-        } && references.any {
-            it.matches(
-                "Landroid/media/AudioAttributes\u0024Builder;",
-                "setContentType",
-                listOf("I"),
-                "Landroid/media/AudioAttributes\u0024Builder;",
-            )
-        } && references.any {
-            it.matches(
-                "Landroid/media/MediaPlayer;",
-                "setAudioAttributes",
-                listOf("Landroid/media/AudioAttributes;"),
-                "V",
-            )
-        }
-    },
-)
-
 private fun Any.methodReferenceOrNull() =
     (this as? ReferenceInstruction)?.reference as? MethodReference
-
-private fun Method.hasAudioStreamCall() = implementation?.instructions?.any {
-    it.methodReferenceOrNull()?.matches(
-        "Landroid/media/MediaPlayer;", "setAudioStreamType", listOf("I"), "V",
-    ) == true
-} == true
 
 // Fingerprint.methodOrNull returns the first match. Scan individual methods so
 // duplicated strings or method shapes cannot silently select a different hook.
@@ -568,108 +508,6 @@ internal fun app.morphe.patcher.patch.BytecodePatchContext.uniqueMapsHook(
         it.name == method.name && it.returnType == method.returnType &&
             it.parameterTypes == method.parameterTypes
     }
-}
-
-private fun MethodReference.matches(
-    definingClass: String,
-    name: String,
-    parameterTypes: List<String>,
-    returnType: String,
-) = this.definingClass == definingClass &&
-    this.name == name &&
-    this.parameterTypes.map { it.toString() } == parameterTypes &&
-    this.returnType == returnType
-
-private fun audioStreamWrapperInvoke(instruction: Any): String = when (instruction) {
-    is FiveRegisterInstruction -> {
-        if (instruction.registerCount != 2) {
-            throw PatchException("Unexpected MediaPlayer.setAudioStreamType register count")
-        }
-        "invoke-static { v${instruction.registerC}, v${instruction.registerD} }, " +
-            "$BYD_AUDIO_CLASS->setAudioStreamType(Landroid/media/MediaPlayer;I)V"
-    }
-
-    is RegisterRangeInstruction -> {
-        if (instruction.registerCount != 2) {
-            throw PatchException("Unexpected MediaPlayer.setAudioStreamType range count")
-        }
-        val endRegister = instruction.startRegister + 1
-        "invoke-static/range { v${instruction.startRegister} .. v$endRegister }, " +
-            "$BYD_AUDIO_CLASS->setAudioStreamType(Landroid/media/MediaPlayer;I)V"
-    }
-
-    else -> throw PatchException("Unsupported MediaPlayer.setAudioStreamType instruction format")
-}
-
-private fun audioAttributesWrapperInvoke(instruction: Any): String = when (instruction) {
-    is FiveRegisterInstruction -> {
-        if (instruction.registerCount != 2) {
-            throw PatchException("Unexpected MediaPlayer.setAudioAttributes register count")
-        }
-        "invoke-static { v${instruction.registerC}, v${instruction.registerD} }, " +
-            "$BYD_AUDIO_CLASS->setAudioAttributes" +
-            "(Landroid/media/MediaPlayer;Landroid/media/AudioAttributes;)V"
-    }
-
-    is RegisterRangeInstruction -> {
-        if (instruction.registerCount != 2) {
-            throw PatchException("Unexpected MediaPlayer.setAudioAttributes range count")
-        }
-        val endRegister = instruction.startRegister + 1
-        "invoke-static/range { v${instruction.startRegister} .. v$endRegister }, " +
-            "$BYD_AUDIO_CLASS->setAudioAttributes" +
-            "(Landroid/media/MediaPlayer;Landroid/media/AudioAttributes;)V"
-    }
-
-    else -> throw PatchException("Unsupported MediaPlayer.setAudioAttributes instruction format")
-}
-
-private fun app.morphe.patcher.patch.BytecodePatchContext.patchBydNavigationAudio() {
-    listOf(
-        "file MediaAlert" to mediaAlertFileFingerprint,
-        "resource MediaAlert" to mediaAlertResourceFingerprint,
-    ).forEach { (label, fingerprint) ->
-        val method = uniqueMapsHook(fingerprint, "$label audio stream hook")!!
-        val matches = method.implementation!!.instructions.withIndex().filter { (_, instruction) ->
-            instruction.methodReferenceOrNull()?.matches(
-                "Landroid/media/MediaPlayer;",
-                "setAudioStreamType",
-                listOf("I"),
-                "V",
-            ) == true
-        }
-
-        if (matches.size != 1) {
-            throw PatchException("Expected exactly one $label audio stream call, found ${matches.size}")
-        }
-
-        val (index, instruction) = matches.single()
-        method.replaceInstruction(index, audioStreamWrapperInvoke(instruction))
-    }
-
-    val attributesMethod = uniqueMapsHook(
-        mediaAlertAudioAttributesFingerprint, "MediaAlert AudioAttributes hook",
-    )!!
-    val attributeMatches = attributesMethod.implementation!!.instructions.withIndex()
-        .filter { (_, instruction) ->
-            instruction.methodReferenceOrNull()?.matches(
-                "Landroid/media/MediaPlayer;",
-                "setAudioAttributes",
-                listOf("Landroid/media/AudioAttributes;"),
-                "V",
-            ) == true
-        }
-    if (attributeMatches.size != 1) {
-        throw PatchException(
-            "Expected exactly one MediaAlert AudioAttributes call, found ${attributeMatches.size}",
-        )
-    }
-
-    val (attributeIndex, attributeInstruction) = attributeMatches.single()
-    attributesMethod.replaceInstruction(
-        attributeIndex,
-        audioAttributesWrapperInvoke(attributeInstruction),
-    )
 }
 
 private fun app.morphe.patcher.patch.BytecodePatchContext.patchExtensionRuntime() {

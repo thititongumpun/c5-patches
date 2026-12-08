@@ -1,3 +1,16 @@
+# C5 patches
+
+Private fork of [fangkampanat/gmaps-patches](https://github.com/fangkampanat/gmaps-patches) at **v1.2.2** for one car head unit
+(Desay SV, Android 11, arm64, MicroG RE `app.revanced.android.gms`). See ojapp `plans/113-own-patches.md`.
+
+Changes from upstream v1.2.2:
+- BYD navigation audio routing removed (no-op on non-BYD units; one fewer hook to break on new Maps versions).
+
+Build: `./gradlew :patches:buildAndroid` (needs `gpr.user` / `gpr.key` with `read:packages`, see `docs/build-setup.md`).
+Upstream stays as remote `upstream` for cherry-picks. GPL-3: keep `LICENSE` and `NOTICE`.
+
+---
+
 <a id="google-maps-microg"></a>
 
 # Google Maps for MicroG-RE
