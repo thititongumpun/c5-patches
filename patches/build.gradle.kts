@@ -2,12 +2,12 @@ group = "app.morphe"
 
 patches {
     about {
-        name = "Maps Patches"
-        description = "Google Maps patch for MicroG-RE 7.2.1, applied with Morphe Desktop"
-        source = "https://github.com/fangkampanat/gmaps-patches"
-        author = "fangkampanat"
-        contact = "https://github.com/fangkampanat/gmaps-patches/issues"
-        website = "https://github.com/fangkampanat/gmaps-patches"
+        name = "C5 Patches"
+        description = "Google Maps (MicroG-RE, 240 dpi, navinfo to C5 App) and Google TTS patches for the C5 head unit, applied with Morphe Desktop. Fork of fangkampanat/gmaps-patches 1.2.2"
+        source = "https://github.com/thititongumpun/c5-patches"
+        author = "thititongumpun (fork of fangkampanat/gmaps-patches)"
+        contact = "https://github.com/thititongumpun/c5-patches/issues"
+        website = "https://github.com/thititongumpun/c5-patches"
         license = "GNU General Public License v3.0, with additional GPL section 7 requirements"
     }
 }

@@ -92,8 +92,8 @@ val googleMapsMicroGPatch = bytecodePatch(
         patchExtensionRuntime()
         patchAvailabilityChecks()
         suppressMisleadingPlayServicesUpdateNotification()
-        // shortcut: 1.2.2's TTS matcher only knows Maps <= 26.39 (26.43 fails "provider selection block"); all its checks run
-        // before any edit, so skipping leaves Maps unchanged. Port upstream 1.4.4's matcher to keep the TTS hook on 26.43+.
+        // TTS matcher from upstream 1.4.4 (Maps 26.43). All its checks run before any edit: on an unknown layout skip it
+        // (Maps unchanged, no street names) rather than fail the whole build.
         try { patchNavigationTts() } catch (e: PatchException) { logger.warning("Navigation TTS patch skipped: ${e.message}") }
         injectExtensionContext()
         injectGmsCoreCheck()
